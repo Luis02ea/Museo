@@ -1,0 +1,65 @@
+﻿version: "3.9"
+
+services:
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    ports:
+      - "5001:5001"
+    environment:
+      - JWT_SECRET=museo_super_secret_2024
+    networks:
+      - museo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  tickets-service:
+    build: ./tickets-service
+    container_name: tickets-service
+    ports:
+      - "5002:5002"
+    networks:
+      - museo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  exhibits-service:
+    build: ./exhibits-service
+    container_name: exhibits-service
+    ports:
+      - "5003:5003"
+    networks:
+      - museo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  api-gateway:
+    image: nginx:alpine
+    container_name: api-gateway
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - auth-service
+      - tickets-service
+      - exhibits-service
+    networks:
+      - museo-network
+    restart: unless-stopped
+
+networks:
+  museo-network:
+    driver: bridge

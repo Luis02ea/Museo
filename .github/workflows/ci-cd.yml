@@ -1,0 +1,114 @@
+﻿name: CI/CD Pipeline - Museo DevOps
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test Microservices
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout codigo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias - auth-service
+        run: |
+          cd auth-service
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Instalar dependencias - tickets-service
+        run: |
+          cd tickets-service
+          pip install -r requirements.txt
+
+      - name: Instalar dependencias - exhibits-service
+        run: |
+          cd exhibits-service
+          pip install -r requirements.txt
+
+      - name: Verificar sintaxis Python
+        run: |
+          python -m py_compile auth-service/app.py
+          python -m py_compile tickets-service/app.py
+          python -m py_compile exhibits-service/app.py
+          echo "Todos los archivos Python son validos"
+
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout codigo
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build auth-service
+        run: docker build -t museo/auth-service:${{ github.sha }} ./auth-service
+
+      - name: Build tickets-service
+        run: docker build -t museo/tickets-service:${{ github.sha }} ./tickets-service
+
+      - name: Build exhibits-service
+        run: docker build -t museo/exhibits-service:${{ github.sha }} ./exhibits-service
+
+      - name: Verificar imagenes creadas
+        run: docker images | grep museo
+
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout codigo
+        uses: actions/checkout@v4
+
+      - name: Levantar servicios
+        run: |
+          docker compose up -d --build
+          sleep 15
+
+      - name: Health check - auth-service
+        run: curl -f http://localhost:5001/health
+
+      - name: Health check - tickets-service
+        run: curl -f http://localhost:5002/health
+
+      - name: Health check - exhibits-service
+        run: curl -f http://localhost:5003/health
+
+      - name: Test login endpoint
+        run: |
+          curl -s -X POST http://localhost:5001/login \
+            -H "Content-Type: application/json" \
+            -d "{\"username\":\"admin\",\"password\":\"admin123\"}" | grep token
+
+      - name: Test exhibits endpoint
+        run: curl -f http://localhost:5003/exhibits
+
+      - name: Bajar servicios
+        if: always()
+        run: docker compose down
+
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: integration
+    if: github.ref == '"'"'refs/heads/main'"'"'
+    steps:
+      - name: Simular deploy
+        run: |
+          echo "Deploy iniciado"
+          echo "Version: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Deploy completado"
